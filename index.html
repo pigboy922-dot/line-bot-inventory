@@ -32,8 +32,8 @@ table{border-collapse:collapse;width:100%;margin:8px 0;font-size:14px}td,th{bord
 <div class="muted" id="asOf">尚未抓取</div>
 <div class="rules"><b>NT 新總分</b> 美盤盤移 m = 現價 − 開盤:<b>−4 ≤ m ≤ −2 且 運彩總分 − 美盤總分 ≥ 1.0 → 買小</b>;<b>m ≥ 3.5 且 美盤總分 − 運彩總分 ≥ 1.0 → 買大</b>(押運彩總分線)｜<b>新 S4</b> 運彩、美盤都讓<b>主隊</b>,運彩讓分 − 美盤讓分 = <b>1.0 或 1.5</b> → <b>買客隊(拿運彩受讓分)</b>;客隊讓分那一半不做｜全時段都買(時段差異不顯著)｜固定賠率 1.95｜美盤大小與運彩差 ≥ 8 視為壞資料;不再使用國際盤</div>
 <details><summary class="muted">資料來源狀態(每個來源成功/失敗與時間)</summary><div id="srcs"></div>
-<div class="muted small">運彩/國際盤:玩運彩;美盤:ESPN(DraftKings 現價與開盤,不是回測用的多家平均,數值會有小差異,邊界值請以實盤紀錄為準);任何必要數字缺或過期,該腿顯示「缺資料」,不會當成「不符合」。歷史回測的盤口沒有時間戳,請在賽前約 60 分鐘看,並匯出快照累積實盤紀錄。</div></details></div>
-<div id="pasteBox" class="muted" style="margin-top:8px"><b>運彩讓分(新 S4 要用)自動抓不到時:</b>在玩運彩頁面按下書籤「複製NBA」,回來貼在這裡
+<div class="muted small">運彩:台灣運彩官網(抓不到時可用下方手動貼上);美盤:ESPN(DraftKings 現價與開盤,不是回測用的多家平均,數值會有小差異,邊界值請以實盤紀錄為準);任何必要數字缺或過期,該腿顯示「缺資料」,不會當成「不符合」。歷史回測的盤口沒有時間戳,請在賽前約 60 分鐘看,並匯出快照累積實盤紀錄。</div></details></div>
+<div id="pasteBox" class="muted" style="margin-top:8px"><b>台灣運彩官網抓不到時:</b>在玩運彩頁面按下書籤「複製NBA」,回來貼在這裡
 <div class="row" style="margin-top:4px"><textarea id="paste" rows="2" style="flex:1;min-width:200px" placeholder="貼上玩運彩頁面原始碼"></textarea><button id="btnPaste" style="background:#587664">用貼上的判定</button></div>
 <div class="small">書籤網址(整段貼到書籤的網址欄):<code id="bm" style="word-break:break-all;user-select:all">javascript:(async()=>{try{await navigator.clipboard.writeText(document.documentElement.outerHTML);alert('已複製,回到 NBA 兩腿貼上')}catch(e){alert('複製失敗:'+e)}})()</code></div></div>
 <div class="cols"><div id="games"></div><aside class="picks" id="picks"><h2>推薦下注</h2><div class="muted">尚未抓取</div></aside></div>
@@ -124,17 +124,6 @@ const NBA3 = (function () {
       });
     }
     return out;
-  }
-  /* 中繼 JSON (/legs/playsport/asian) → 同格式 (只有大小、國際盤讓分;沒有運彩讓分) */
-  function fromRelay(j) {
-    if (!j || j.ok !== true || !Array.isArray(j.rows)) return [];
-    return j.rows.map(r => {
-      const sp = parseIntlSpread(String(r.asianLine || '').replace('+50%', '贏50%').replace('-50%', '輸50%').replace(/^(客|主)(\d+(?:\.\d+)?)(贏|輸)/, '$1$2分$3'));
-      const side = r.favoriteSide === 'left' ? 'away' : r.favoriteSide === 'right' ? 'home' : (sp ? sp.side : null);
-      return { gameid: r.gameid || null, gameNo: r.gameNo || null, timeText: r.timeText || null, tipIso: tipIso(r.gameid, r.timeText), away: r.awayTeam, home: r.homeTeam,
-        intlFavSide: side, intlFavLine: num(r.spread), intlTotal: num(r.intlTotal), twTotal: num(r.totalLine), twOverOdds: num(r.twOverDec),
-        twFavSide: null, twFavLine: null, _relay: true };
-    });
   }
   /* 台灣運彩官網 eventGroup JSON (/services/content/get) → 運彩讓分/大小(來源最準;只回運彩欄位) */
   function fromOfficial(j) {
@@ -240,7 +229,7 @@ const NBA3 = (function () {
     if (started) out.forEach(x => { if (x.status === 'NEED') x.need = ['已開賽,盤口已撤,不能下(' + x.need.join(';') + ')']; });
     return { legs: out, started, mins, gaps: { lag: lagU, m, s4 } };
   }
-  return { PR, RULES, NICK, parseIntlSpread, parseIntlTotal, parseTwSpread, parseTwTotal, tipIso, parsePlaysportDoc, fromRelay, fromOfficial, usTotalFromEspn, evaluate };
+  return { PR, RULES, NICK, parseIntlSpread, parseIntlTotal, parseTwSpread, parseTwTotal, tipIso, parsePlaysportDoc, fromOfficial, usTotalFromEspn, evaluate };
 })();
 if (typeof module !== 'undefined') module.exports = NBA3;
 
@@ -250,7 +239,6 @@ if (typeof module !== 'undefined') module.exports = NBA3;
 (function () {
   'use strict';
   const $ = s => document.querySelector(s);
-  const RELAY = window.LEGS_VM_BASE || 'https://152-70-101-221.sslip.io/legs';
   const SNAP_KEY = 'nba3_snapshots_v1', STAKE_KEY = 'nba3_stake_v1';
   const STALE_MIN = 15;
   let state = { pasted: null, day: 'today', games: [], sources: [], fetchedAt: null, busy: false };
@@ -269,7 +257,6 @@ if (typeof module !== 'undefined') module.exports = NBA3;
     finally { clearTimeout(to); }
   }
   const getJson = async (url, sig) => { const r = await fetch(url, { signal: sig, cache: 'no-store' }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); };
-  const getText = async (url, sig) => { const r = await fetch(url, { signal: sig, cache: 'no-store' }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); };
 
   /* 來源 0:台灣運彩官網(運彩大小 + 運彩讓分,最準;官網允許跨網域讀取) */
   const OFFICIAL = 'https://www-talo-ssb-pr.sportslottery.com.tw/services/content/get';
@@ -281,38 +268,7 @@ if (typeof module !== 'undefined') module.exports = NBA3;
     let j; for (let i = 0; i < 3; i++) { try { j = await postJson({ contentId: { type: 'eventGroup', id: gid }, clientContext: cc }, sig); break; } catch (e) { if (i === 2) throw e; await new Promise(r => setTimeout(r, 1200)); } }
     const rows = NBA3.fromOfficial(j); return { data: rows, detail: `${rows.length} 場(官網只列未開賽)` };
   }, 12000);
-  /* 來源 1:VM 中繼(大小分 + 國際盤;沒有運彩讓分) */
-  const srcRelay = (day, dateKey) => timed('VM 中繼(玩運彩:運彩大小/國際盤)', async sig => {
-    const date = `${dateKey.slice(0, 4)}-${dateKey.slice(4, 6)}-${dateKey.slice(6, 8)}`;
-    const j = await getJson(`${RELAY}/playsport/asian?league=nba&offset=${day === 'tomorrow' ? 1 : 0}&gameday=${day}&date=${date}&_=${Date.now()}`, sig);
-    const rows = NBA3.fromRelay(j); if (j.ok !== true) throw new Error('中繼回 ok=false');
-    return { data: rows, detail: `${rows.length} 場,中繼資料時間 ${j.asOf || '?'}` };
-  });
-  /* 來源 2:玩運彩整頁 HTML 經公開 CORS 代理(含運彩讓分;較脆弱,逐家備援) */
-  const PROXIES = [
-    u => ['allorigins', `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`],
-    u => ['codetabs', `https://api.codetabs.com/v1/proxy/?quest=${encodeURIComponent(u)}`],
-    u => ['corsproxy.io', `https://corsproxy.io/?${encodeURIComponent(u)}`],
-    u => ['isomorphic-git', `https://cors.isomorphic-git.org/${u}`]
-  ];
-  async function srcHtml(day) {
-    const page = `https://www.playsport.cc/predict/games?allianceid=3&gameday=${day}&_=${Date.now()}`;
-    const recs = [];
-    for (const mk of PROXIES) {
-      const [pn, url] = mk(page);
-      const r = await timed(`玩運彩網頁 ← ${pn}`, async sig => {
-        const html = await getText(url, sig);
-        const doc = new DOMParser().parseFromString(html, 'text/html');
-        const rows = NBA3.parsePlaysportDoc(doc);
-        if (!rows.length) throw new Error(/沒有|無賽事/.test(html) ? '頁面無賽事' : '解析不到賽事(代理回傳非預期內容)');
-        return { data: rows, detail: `${rows.length} 場` };
-      }, 10000);
-      recs.push(r.rec);
-      if (r.data) return { rows: r.data, recs, via: pn };
-    }
-    return { rows: null, recs, via: null };
-  }
-  /* 來源 3:ESPN 美盤(DraftKings 賽前現價) */
+  /* 來源 1:ESPN 美盤(DraftKings 賽前現價) */
   const srcEspn = (dateKey) => timed('ESPN 美盤大小(DraftKings)', async sig => {
     const ds = [addDays(dateKey, -1), dateKey];
     const sbs = await Promise.all(ds.map(d => getJson(`https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=${d}`, sig).catch(() => null)));
@@ -321,30 +277,22 @@ if (typeof module !== 'undefined') module.exports = NBA3;
     return { data: { events: ev }, detail: `${ev.length} 場賽事(${ds.join('、')})` };
   });
 
-  function mergeGames(htmlRows, relayRows, offRows, dayKey) {
+  function mergeGames(pastedRows, offRows, dayKey) {
     const key = g => `${g.away}@${g.home}`;
     const map = new Map();
-    (relayRows || []).forEach(g => map.set(key(g), { ...g, _src: ['中繼'] }));
-    (htmlRows || []).forEach(g => {
-      const old = map.get(key(g));
-      const m = old ? { ...old, ...g, _src: ['中繼', '網頁'] } : { ...g, _src: ['網頁'] };
-      if (old) {   /* 交叉比對:兩個來源都有的欄位要一致 */
-        const diffs = [];
-        if (old.twTotal !== null && g.twTotal !== null && Math.abs(old.twTotal - g.twTotal) > 0.01) diffs.push(`運彩大小 中繼${old.twTotal}/網頁${g.twTotal}`);
-        if (old.intlTotal !== null && g.intlTotal !== null && Math.abs(old.intlTotal - g.intlTotal) > 0.01) diffs.push(`國際盤大小 中繼${old.intlTotal}/網頁${g.intlTotal}`);
-        if (old.intlFavLine !== null && g.intlFavLine !== null && Math.abs(old.intlFavLine - g.intlFavLine) > 0.01) diffs.push(`國際盤讓分 中繼${old.intlFavLine}/網頁${g.intlFavLine}`);
-        if (diffs.length) m._warn = '兩個來源不一致:' + diffs.join(';');
-      }
-      map.set(key(g), m);
+    (pastedRows || []).forEach(g => {
+      if (g.gameid && g.gameid.slice(0, 8) !== dayKey) return;   /* 貼到別天的頁面:整列丟掉,免得官網今天的盤併進去後又被日期過濾掉 */
+      map.set(key(g), { ...g, _src: ['貼上'] });
     });
     const seenOff = new Set();
     (offRows || []).forEach(o => {
+      if (o.tipIso && !isNaN(Date.parse(o.tipIso)) && ymd(new Date(Date.parse(o.tipIso))) !== dayKey) return;   /* 2026-12-22:先濾掉別天再去重,背靠背同組對戰才不會把今天那場吃掉 */
       if (seenOff.has(key(o))) return; seenOff.add(key(o));   /* 官網同一對出現兩次:留第一筆 */
       let old = map.get(key(o));
-      if (!old) {   /* 2026-12-16:玩運彩被 Cloudflare 擋掉時,官網自己撐起場次 —— 新總分/新S4 只要運彩+美盤 */
+      if (!old) {   /* 官網自己撐起場次:新總分/新S4 只要運彩+美盤 */
         const tw = new Date(Date.parse(o.tipIso || ''));
         if (!o.tipIso || isNaN(tw) || ymd(tw) !== dayKey) return;   /* 官網一次列好幾天,只留這一天(台灣日) */
-        old = { away: o.away, home: o.home, gameid: null, gameNo: null, tipIso: o.tipIso, intlTotal: null, intlFavSide: null, intlFavLine: null, _src: [], _officialOnly: true };
+        old = { away: o.away, home: o.home, gameid: null, gameNo: null, tipIso: o.tipIso, intlTotal: null, intlFavSide: null, intlFavLine: null, _src: [] };
         map.set(key(o), old);
       }
       const warns = [];
@@ -359,11 +307,11 @@ if (typeof module !== 'undefined') module.exports = NBA3;
   async function refresh() {
     if (state.busy) return; state.busy = true; setBusy(true);
     const day = state.day; const dateKey = ymd(new Date(Date.now() + (day === 'tomorrow' ? 86400e3 : 0)));
-    const [rl, hx, es, of] = await Promise.all([srcRelay(day, dateKey), srcHtml(day), srcEspn(dateKey), srcOfficial()]);
-    const recs = [of.rec, rl.rec, ...hx.recs, es.rec];
-    let hrows = hx.rows;
-    if (!hrows && state.pasted && Date.now() - state.pasted.at < 20 * 60e3) { hrows = state.pasted.rows; recs.push({ name: '玩運彩網頁 ← 手動貼上', ok: true, ms: 0, at: state.pasted.at, detail: `${hrows.length} 場` }); }
-    const games = mergeGames(hrows, rl.data, of.data, dateKey);
+    const [es, of] = await Promise.all([srcEspn(dateKey), srcOfficial()]);
+    const recs = [of.rec, es.rec];
+    let pasted = null;
+    if (state.pasted && Date.now() - state.pasted.at < 20 * 60e3) { pasted = state.pasted.rows; const n = pasted.filter(g => !g.gameid || g.gameid.slice(0, 8) === dateKey).length; recs.push({ name: '玩運彩網頁 ← 手動貼上', ok: n > 0, ms: 0, at: state.pasted.at, detail: n ? `${n} 場` : '貼上的頁面不是這一天' }); }
+    const games = mergeGames(pasted, of.data, dateKey);
     const espn = es.data;
     const now = Date.now();
     games.forEach(g => { g.us = espn ? NBA3.usTotalFromEspn(espn, g.away, g.home) : { total: null, why: 'ESPN 來源失敗' }; g.ev = NBA3.evaluate(g, now); });
@@ -432,7 +380,7 @@ if (typeof module !== 'undefined') module.exports = NBA3;
     const box = $('#games');
     const dt = document.querySelector('details'); if (dt && state.fetchedAt) dt.open = !state.games.length;
     if (!state.fetchedAt) { box.innerHTML = ''; return; }
-    if (!state.games.length) { box.innerHTML = `<div class="card"><b>這一天沒有抓到賽事</b><div class="muted">${state.sources.some(s => s.ok) ? '來源有回應但沒有賽事(休賽日,或頁面日期不符)。' : '所有來源都失敗,請看上方來源狀態。'}</div></div>`; return; }
+    if (!state.games.length) { box.innerHTML = `<div class="card"><b>這一天沒有抓到賽事</b><div class="muted">${state.sources[0] && !state.sources[0].ok ? (state.sources.some(s => s.detail === '貼上的頁面不是這一天') ? '台灣運彩官網讀取失敗,而且貼上的頁面不是這一天,請貼對日期的頁面。' : '台灣運彩官網讀取失敗。按重新抓取,或用上方「貼上」補。') : '官網這一天沒有未開賽場次(休賽日,或都開打了)。'}</div></div>`; return; }
     const st = stake();
     box.innerHTML = state.games.map(g => {
       const ev = g.ev, bets = ev.legs.filter(l => l.status === 'BET');
@@ -454,7 +402,7 @@ if (typeof module !== 'undefined') module.exports = NBA3;
         <tr><td>美盤(${esc(us.provider || 'ESPN')})</td><td>${us.total ?? '—'}${us.total == null && us.why ? ` <i>${esc(us.why)}</i>` : ''}${us.openTotal != null ? ` <span class="muted">開盤 ${us.openTotal}</span>` : ''}</td><td>${us.usFavLine != null ? (us.usFavSide === 'away' ? g.away : g.home) + ' −' + us.usFavLine : '<i>缺</i>'}</td></tr></table>`;
       return `<div class="card"><div class="top"><div class="title">${esc(g.away)} @ ${esc(g.home)} <span class="muted">#${esc(g.gameNo || '')}</span></div><div>${head}</div></div>
         <div class="muted">${tip} ${timing}</div>${tbl}<div class="legs">${lg}</div>
-        <div class="muted small">來源:${esc((g._src || []).join('+'))}${g.us && g.us.total != null ? ' + ESPN' : ''}</div>${g._officialOnly ? '<div class="warn">這場玩運彩沒有資料,只靠台灣運彩官網:新總分/新S4 只要運彩加美盤,照常判定。</div>' : ''}${g._warn ? `<div class="warn">⚠ ${esc(g._warn)}</div>` : ''}</div>`;
+        <div class="muted small">來源:${esc((g._src || []).join('+'))}${g.us && g.us.total != null ? ' + ESPN' : ''}</div>${g._warn ? `<div class="warn">⚠ ${esc(g._warn)}</div>` : ''}</div>`;
     }).join('');
   }
 
